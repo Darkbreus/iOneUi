@@ -227,12 +227,13 @@ public final class AnimationInterruptionHooks {
         if (Boolean.TRUE.equals(Refl.call(oldResult, "getFinished"))) {
             return;
         }
+        boolean closing = isClosingAnimationRunning(runner);
         float progress = currentProgress(runner);
-        if (progress < 0.0f || progress > MERGE_MAX_PROGRESS) {
+        if (!closing && (progress < 0.0f || progress > MERGE_MAX_PROGRESS)) {
             return;
         }
         PENDING_RETARGET.put(runner, oldResult);
-        XLog.i("retarget armed, progress=" + progress);
+        XLog.i("retarget armed, closing=" + closing + ", progress=" + progress);
     }
 
     private static void afterAnimationStart(XC_MethodHook.MethodHookParam param) {
@@ -292,7 +293,8 @@ public final class AnimationInterruptionHooks {
             return;
         }
         float progress = currentProgress(runner);
-        if (progress <= MERGE_MIN_PROGRESS || progress > MERGE_MAX_PROGRESS) {
+        if (!isClosingAnimationRunning(runner)
+                && (progress <= MERGE_MIN_PROGRESS || progress > MERGE_MAX_PROGRESS)) {
             return;
         }
         param.setResult(Boolean.TRUE);
@@ -319,6 +321,24 @@ public final class AnimationInterruptionHooks {
 
     private static Object firstArg(XC_MethodHook.MethodHookParam param) {
         return param.args != null && param.args.length > 0 ? param.args[0] : null;
+    }
+
+    /**
+     * True while a close (reverse) animation is playing. currentProgress() reports -1 for
+     * those, so retarget/merge never applied to closing animations: the next launch had to
+     * wait for the icon to settle. For closing we allow retarget/merge at any progress.
+     */
+    private static boolean isClosingAnimationRunning(Object runner) {
+        Object delegate = Refl.call(runner, "getDelegate");
+        if (delegate == null) {
+            return false;
+        }
+        Object player = Refl.call(delegate, "getCurrentRunningPlayer");
+        if (player == null) {
+            return false;
+        }
+        Object forward = Refl.call(player, "isForward");
+        return Boolean.FALSE.equals(forward);
     }
 
     private static float currentProgress(Object runner) {
